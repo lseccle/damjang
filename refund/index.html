@@ -583,8 +583,8 @@
 
     var flow = r.recharge > 0
       ? '<li><span class="n">1</span><span>기존 결제 <b>' + won(paid) + "원</b> 전액 취소</span></li>"
-        + '<li><span class="n">2</span><span>같은 결제 수단으로 <b>' + won(r.recharge) + "원</b> 재결제</span></li>"
-        + '<li><span class="n">3</span><span>회원에게 돌아가는 금액 <b>' + won(r.refund) + "원</b></span></li>"
+        + '<li><span class="n">2</span><span>재결제 금액 <b>' + won(r.recharge) + "원</b></span></li>"
+        + '<li><span class="n">3</span><span>환불 금액 <b>' + won(r.refund) + "원</b></span></li>"
       : '<li><span class="n">1</span><span>기존 결제 <b>' + won(paid) + "원</b> 전액 취소 (재결제 없음)</span></li>";
 
     box.innerHTML =
