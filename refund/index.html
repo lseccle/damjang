@@ -423,7 +423,7 @@
     if (!p) return;
     var opts = [
       ["price", "정가", won(p.price) + "원"],
-      ["sale", "할인가 (10%)", won(p.sale) + "원"],
+      ["sale", "할인가", won(p.sale) + "원"],
       ["custom", "직접 입력", "그 외 금액"]
     ];
     document.getElementById("payOpts").innerHTML = opts.map(function (o) {
