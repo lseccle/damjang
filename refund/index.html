@@ -496,8 +496,8 @@
 
   // 환불 기록을 모으는 구글 시트 웹 앱 주소. 비워 두면 기록은 이 기기에만 저장된다.
   var API_URL = "https://script.google.com/macros/s/AKfycbws-oKZ0yOUdCfTFwwCOFyOKZRbc-C9hP5FaUrryIBj_lS6Ohvfz7eJa6Ab6dw6lQ1t/exec";
-  // 직원이 기록을 확인하러 가는 시트. 공유 설정이 "제한됨"이어야 권한 있는 계정만 열 수 있다.
-  var SHEET_URL = "";
+  // 직원이 기록을 확인하러 가는 시트. 누가 열 수 있는지는 시트의 공유 설정이 정한다.
+  var SHEET_URL = "https://docs.google.com/spreadsheets/d/1cmGy6ulbEmmmq2BXaIL-zFBb-GwEtKe2--0ftso8EVU/edit";
   var REMOTE = !!API_URL;
 
   // 페이지는 시트에 줄을 "추가"만 한다. 읽어 오는 길은 만들지 않았다.
