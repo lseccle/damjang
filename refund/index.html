@@ -124,6 +124,13 @@
   .opts.count .opt { align-items: center; padding: 11px 0; }
   .opts.count .opt b { font-size: 16px; font-variant-numeric: tabular-nums; }
 
+  .opt:disabled { opacity: .38; cursor: not-allowed; }
+  /* 지금 고른 회원권에 해당하지 않는 쪽은 감추지 않고 흐리게만 둔다 */
+  .sub + .sub { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line-strong); }
+  .sub .sublabel { display: block; font-size: 12.5px; font-weight: 700; color: var(--muted); margin-bottom: 7px; }
+  .sub .field { margin-top: 0; }
+  .sub.off .sublabel, .sub.off .field { opacity: .38; }
+  .heroes.idle .hero { box-shadow: none; opacity: .5; }
   .field { margin-top: 10px; display: flex; align-items: center; gap: 8px; }
   .field input {
     font: inherit; font-size: 17px; font-weight: 700; color: var(--ink);
@@ -284,28 +291,34 @@
         <div class="opts plans" id="planOpts"></div>
       </div>
 
-      <div class="card" id="payCard" hidden>
+      <div class="card" id="payCard">
         <h2><span class="n">3</span>실제 결제 금액</h2>
         <p class="hint">결제 내역 캡쳐본으로 할인 여부를 꼭 확인해 주세요.</p>
         <div class="opts pay" id="payOpts"></div>
-        <div class="field" id="customField" hidden>
-          <input type="text" id="customAmount" inputmode="numeric" autocomplete="off" placeholder="결제 금액 입력" aria-label="실제 결제 금액">
+        <div class="field" id="customField">
+          <input type="text" id="customAmount" inputmode="numeric" autocomplete="off" placeholder="직접 입력할 금액" aria-label="직접 입력할 결제 금액">
           <span class="unit">원</span>
         </div>
       </div>
 
-      <div class="card" id="remainCard" hidden>
-        <h2><span class="n">4</span><span id="remainTitle">만료일</span></h2>
-        <p class="hint" id="remainHint"></p>
-        <div class="field" id="dateField" hidden>
-          <input type="date" id="expiry" aria-label="회원권 만료일">
+      <div class="card" id="remainCard">
+        <h2><span class="n">4</span>만료일 또는 잔여 횟수</h2>
+        <p class="hint">클라이프에서 확인한 값을 넣어 주세요. 개월권은 만료일, 횟수권은 잔여 횟수를 씁니다.</p>
+        <div class="sub" id="dateBlock">
+          <span class="sublabel">개월권 · 회원권 만료일</span>
+          <div class="field">
+            <input type="date" id="expiry" aria-label="회원권 만료일">
+          </div>
         </div>
-        <div class="opts count" id="countOpts" hidden></div>
+        <div class="sub" id="countBlock">
+          <span class="sublabel">횟수권 · 잔여 횟수</span>
+          <div class="opts count" id="countOpts"></div>
+        </div>
       </div>
 
       <div id="result"></div>
 
-      <div class="card" id="logCard" hidden>
+      <div class="card" id="logCard">
         <h2>환불 기록 남기기</h2>
         <p class="hint">환불 처리를 마친 뒤 회원 정보를 적어 저장하세요. 위 계산 내용이 함께 기록됩니다.</p>
         <div class="form2">
@@ -502,58 +515,55 @@
 
   function renderPay() {
     var p = PLANS[state.plan];
-    document.getElementById("payCard").hidden = !p;
-    if (!p) return;
     var opts = [
-      ["price", "정가", won(p.price) + "원"],
-      ["sale", "할인가", won(p.sale) + "원"],
+      ["price", "정가", p ? won(p.price) + "원" : "–"],
+      ["sale", "할인가", p ? won(p.sale) + "원" : "–"],
       ["custom", "직접 입력", "그 외 금액"]
     ];
     document.getElementById("payOpts").innerHTML = opts.map(function (o) {
       return '<button type="button" class="opt" data-pay="' + o[0] + '" aria-pressed="' + (state.payMode === o[0]) + '">'
         + "<b>" + o[1] + "</b><span>" + o[2] + "</span></button>";
     }).join("");
-    document.getElementById("customField").hidden = state.payMode !== "custom";
   }
 
   function renderRemain() {
     var p = PLANS[state.plan];
-    document.getElementById("remainCard").hidden = !p;
-    if (!p) return;
-    var period = p.kind === "period";
-    document.getElementById("remainTitle").textContent = period ? "회원권 만료일" : "잔여 횟수";
-    document.getElementById("remainHint").textContent = period
-      ? "클라이프에 표시된 만료일을 넣어 주세요. 1/9 다음 날부터 만료일까지가 환불 대상입니다."
-      : "환불 신청 시점에 클라이프에 남아 있는 횟수를 골라 주세요.";
-    document.getElementById("dateField").hidden = !period;
-    var box = document.getElementById("countOpts");
-    box.hidden = period;
-    if (!period) {
-      var h = "";
-      for (var i = 1; i <= p.base; i++) {
-        h += '<button type="button" class="opt" data-count="' + i + '" aria-pressed="' + (state.count === i) + '"><b>' + i + "회</b></button>";
-      }
-      box.innerHTML = h;
+    var dateOff = !!p && p.kind !== "period", countOff = !!p && p.kind !== "count";
+    document.getElementById("dateBlock").classList.toggle("off", dateOff);
+    document.getElementById("expiry").disabled = dateOff;
+    document.getElementById("countBlock").classList.toggle("off", countOff);
+    var max = p && p.kind === "count" ? p.base : 10;
+    var h = "";
+    for (var i = 1; i <= 10; i++) {
+      h += '<button type="button" class="opt" data-count="' + i + '" aria-pressed="' + (!countOff && state.count === i) + '"'
+        + (countOff || i > max ? " disabled" : "") + "><b>" + i + "회</b></button>";
     }
+    document.getElementById("countOpts").innerHTML = h;
   }
 
   var lastCopy = "", lastResult = null;
   function renderResult() {
     lastResult = null;
     renderResultInner();
-    document.getElementById("logCard").hidden = !lastResult;
   }
   function renderResultInner() {
     var box = document.getElementById("result");
     var p = PLANS[state.plan];
-    if (!p) { box.innerHTML = ""; return; }
     var paid = paidAmount();
-    var remain = p.kind === "period" ? parseDate(state.expiry) : state.count;
-    var r = compute(state.plan, paid, remain);
+    var remain = p ? (p.kind === "period" ? parseDate(state.expiry) : state.count) : null;
+    var r = p ? compute(state.plan, paid, remain) : null;
     if (!r) {
-      box.innerHTML = '<div class="card"><p class="empty">'
-        + (paid > 0 ? (p.kind === "period" ? "만료일을 넣으면 환불 금액이 나옵니다." : "잔여 횟수를 고르면 환불 금액이 나옵니다.") : "결제 금액을 입력해 주세요.")
-        + "</p></div>";
+      // 결과 자리를 비워 두지 않고 무엇이 나올지, 무엇이 남았는지 보여 준다
+      var need = [];
+      if (!p) need.push("회원권 종류", "만료일 또는 잔여 횟수");
+      else {
+        if (!(paid > 0)) need.push("결제 금액");
+        if (remain === null || remain === undefined) need.push(p.kind === "period" ? "만료일" : "잔여 횟수");
+      }
+      box.innerHTML = '<div class="heroes idle">'
+        + '<div class="hero"><div class="k">환불 금액</div><div class="v">–</div><div class="d">회원이 돌려받는 금액</div></div>'
+        + '<div class="hero alt"><div class="k">재결제할 금액</div><div class="v">–</div><div class="d">전액 취소 후 다시 결제</div></div>'
+        + '</div><p class="hint" style="text-align:center;margin-top:10px">남은 입력: ' + need.join(" · ") + "</p>";
       lastCopy = ""; return;
     }
     var unit = p.kind === "period" ? "일" : "회";
@@ -699,7 +709,7 @@
       state.branch = b.dataset.branch; lsSet(LS_BRANCH, state.branch); render(); return;
     }
     if (e.target.closest("#saveRec")) {
-      if (!lastResult) return;
+      if (!lastResult) { toast("먼저 위에서 환불 금액을 계산해 주세요."); return; }
       if (!state.branch) {
         toast("결제 지점을 먼저 선택해 주세요.");
         document.getElementById("branchCard").scrollIntoView({ behavior: "smooth", block: "center" });
@@ -742,12 +752,19 @@
       return;
     }
     if ((b = e.target.closest("[data-plan]"))) {
-      if (state.plan !== b.dataset.plan) { state.plan = b.dataset.plan; state.payMode = "price"; state.custom = ""; state.count = null;
-        document.getElementById("customAmount").value = ""; }
+      if (state.plan !== b.dataset.plan) {
+        state.plan = b.dataset.plan;
+        // 회원권이 바뀌면 직접 입력한 금액은 더 이상 맞지 않는다. 정가·할인가 선택은 유지한다.
+        if (state.payMode === "custom") { state.payMode = "price"; state.custom = ""; document.getElementById("customAmount").value = ""; }
+        var np = PLANS[state.plan];
+        if (np.kind === "count" && state.count > np.base) state.count = null;
+      }
       render(); return;
     }
     if ((b = e.target.closest("[data-pay]"))) {
-      state.payMode = b.dataset.pay; render();
+      state.payMode = b.dataset.pay;
+      if (state.payMode !== "custom") { state.custom = ""; document.getElementById("customAmount").value = ""; }
+      render();
       if (state.payMode === "custom") document.getElementById("customAmount").focus();
       return;
     }
@@ -775,6 +792,8 @@
     var digits = this.value.replace(/[^0-9]/g, "").slice(0, 7);
     state.custom = digits;
     this.value = digits ? Number(digits).toLocaleString("ko-KR") : "";
+    // 금액을 치기 시작하면 직접 입력을 고른 것으로 본다
+    if (digits && state.payMode !== "custom") { state.payMode = "custom"; renderPay(); }
     renderResult();
   });
   document.getElementById("recPhone").addEventListener("input", function () { this.value = fmtPhone(this.value); });
