@@ -80,15 +80,14 @@
     appearance: none; cursor: pointer; font: inherit; font-size: 14px; font-weight: 500;
     display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: 1;
     background: var(--surface); color: var(--muted);
-    border: 1px solid var(--line-strong); border-radius: 999px; padding: 9px 16px 9px 9px;
+    border: 1px solid var(--line-strong); border-radius: 999px; padding: 10px 10px; white-space: nowrap;
   }
-  .tabs button .n {
-    width: 21px; height: 21px; border-radius: 50%; flex: none;
-    display: inline-flex; align-items: center; justify-content: center;
-    font-size: 12px; font-weight: 700; background: var(--line); color: var(--muted);
+  .tabs button .pill {
+    min-width: 20px; padding: 1px 6px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+    background: var(--line); color: var(--muted); font-variant-numeric: tabular-nums;
   }
   .tabs button[aria-selected="true"] { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 700; }
-  .tabs button[aria-selected="true"] .n { background: rgba(255,255,255,.24); color: #fff; }
+  .tabs button[aria-selected="true"] .pill { background: rgba(255,255,255,.24); color: #fff; }
   :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 6px; }
 
   main { padding-top: 16px; }
@@ -108,6 +107,8 @@
   .opts.plans { grid-template-columns: repeat(4, 1fr); }
   .opts.pay { grid-template-columns: repeat(3, 1fr); }
   .opts.count { grid-template-columns: repeat(5, 1fr); }
+  .opts.branch { grid-template-columns: repeat(2, 1fr); }
+  .opts.branch .opt { align-items: center; }
   @media (max-width: 560px) { .opts.plans { grid-template-columns: repeat(2, 1fr); } }
   .opt {
     appearance: none; cursor: pointer; font: inherit; text-align: left;
@@ -183,6 +184,37 @@
   .row { display: flex; gap: 10px; flex-wrap: wrap; }
   .row .btn { flex: 1; }
 
+  /* 기록 */
+  .form2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 480px) { .form2 { grid-template-columns: 1fr; } }
+  .form2 label, label.memo { display: grid; gap: 5px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+  label.memo { margin-top: 10px; }
+  .form2 input, label.memo input {
+    font: inherit; font-size: 16px; font-weight: 500; color: var(--ink);
+    background: var(--ground); border: 1.5px solid var(--line-strong); border-radius: 11px;
+    padding: 11px 13px; width: 100%; min-width: 0;
+  }
+  .form2 input:focus, label.memo input:focus { outline: none; border-color: var(--brand); background: var(--soft); }
+  .btn.sm { padding: 8px 13px; font-size: 13px; border-radius: 9px; flex: none; }
+  .btn.danger { color: var(--brand); border-color: var(--brand); }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .loghead { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
+  .rec { border-top: 1px solid var(--line); padding: 13px 0 12px; display: grid; gap: 4px; }
+  .rec:first-child { margin-top: 12px; }
+  .rec-hd { display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; }
+  .rec-hd b { font-size: 15.5px; }
+  .rec-hd .ph { font-size: 14px; font-variant-numeric: tabular-nums; }
+  .rec-hd .chip { font-size: 11.5px; font-weight: 700; color: var(--brand); background: var(--soft); border-radius: 999px; padding: 2px 9px; }
+  .rec-hd time { margin-left: auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .rec-bd { font-size: 13px; color: var(--muted); }
+  .rec-amt { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .rec-amt b { color: var(--brand-deep); }
+  .rec-amt button {
+    appearance: none; cursor: pointer; margin-left: auto; font: inherit; font-size: 12.5px;
+    background: none; border: 0; color: var(--muted); text-decoration: underline; padding: 2px 0;
+  }
+  .rec-memo { font-size: 13px; }
+
   /* 매뉴얼 */
   .kv { margin: 10px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 7px 16px; font-size: 14px; }
   .kv dt { color: var(--muted); font-weight: 500; white-space: nowrap; }
@@ -232,21 +264,28 @@
   </div>
 
   <nav class="tabs" role="tablist">
-    <button role="tab" data-tab="calc" aria-selected="true"><span class="n">1</span>환불 계산기</button>
-    <button role="tab" data-tab="manual" aria-selected="false"><span class="n">2</span>직원 매뉴얼</button>
+    <button role="tab" data-tab="calc" aria-selected="true">계산기</button>
+    <button role="tab" data-tab="log" aria-selected="false">환불 기록<span class="pill" id="logCount">0</span></button>
+    <button role="tab" data-tab="manual" aria-selected="false">매뉴얼</button>
   </nav>
 
   <main>
     <!-- ============ 계산기 ============ -->
     <section class="pane" id="pane-calc">
+      <div class="card" id="branchCard">
+        <h2><span class="n">1</span>결제 지점</h2>
+        <p class="hint">회원이 결제한 지점입니다. 환불은 본인 결제 지점에서 진행합니다.</p>
+        <div class="opts branch" id="branchOpts"></div>
+      </div>
+
       <div class="card">
-        <h2><span class="n">1</span>회원권 종류</h2>
+        <h2><span class="n">2</span>회원권 종류</h2>
         <p class="hint">클라이프에서 회원권 종류를 확인하고 골라 주세요.</p>
         <div class="opts plans" id="planOpts"></div>
       </div>
 
       <div class="card" id="payCard" hidden>
-        <h2><span class="n">2</span>실제 결제 금액</h2>
+        <h2><span class="n">3</span>실제 결제 금액</h2>
         <p class="hint">결제 내역 캡쳐본으로 할인 여부를 꼭 확인해 주세요.</p>
         <div class="opts pay" id="payOpts"></div>
         <div class="field" id="customField" hidden>
@@ -256,7 +295,7 @@
       </div>
 
       <div class="card" id="remainCard" hidden>
-        <h2><span class="n">3</span><span id="remainTitle">만료일</span></h2>
+        <h2><span class="n">4</span><span id="remainTitle">만료일</span></h2>
         <p class="hint" id="remainHint"></p>
         <div class="field" id="dateField" hidden>
           <input type="date" id="expiry" aria-label="회원권 만료일">
@@ -265,6 +304,35 @@
       </div>
 
       <div id="result"></div>
+
+      <div class="card" id="logCard" hidden>
+        <h2>환불 기록 남기기</h2>
+        <p class="hint">환불 처리를 마친 뒤 회원 정보를 적어 저장하세요. 위 계산 내용이 함께 기록됩니다.</p>
+        <div class="form2">
+          <label>이름<input type="text" id="recName" autocomplete="off" maxlength="20" placeholder="회원 이름"></label>
+          <label>연락처<input type="tel" id="recPhone" inputmode="numeric" autocomplete="off" maxlength="13" placeholder="010-0000-0000"></label>
+        </div>
+        <label class="memo">메모 (선택)<input type="text" id="recMemo" autocomplete="off" maxlength="80" placeholder="특이사항이 있으면 적어 주세요"></label>
+        <div class="row" style="margin-top:12px"><button class="btn" id="saveRec">기록 저장</button></div>
+      </div>
+    </section>
+
+    <!-- ============ 환불 기록 ============ -->
+    <section class="pane" id="pane-log" hidden>
+      <div class="notice">기록은 <b>이 기기의 이 브라우저에만</b> 저장됩니다. 다른 기기에서는 보이지 않고, 브라우저 기록을 지우면 함께 사라집니다. 마감할 때 CSV로 내려받아 담당자에게 전달해 주세요.</div>
+      <div class="card">
+        <div class="loghead">
+          <div>
+            <h2>환불 기록</h2>
+            <p class="hint" id="logSummary"></p>
+          </div>
+          <div class="row" style="flex:none">
+            <button class="btn ghost sm" id="csvBtn">CSV 내려받기</button>
+            <button class="btn ghost sm danger" id="clearRecs">전체 삭제</button>
+          </div>
+        </div>
+        <div id="logList"></div>
+      </div>
     </section>
 
     <!-- ============ 매뉴얼 ============ -->
@@ -391,7 +459,16 @@
   }
   /*CALC-END*/
 
-  var state = { plan: null, payMode: "price", custom: "", expiry: "", count: null };
+  var LS_REC = "damjang_refund_records_v1", LS_BRANCH = "damjang_refund_branch";
+  var BRANCHES = { euljiro: "을지로점", sinchon: "신촌점" };
+  function lsGet(k, fb) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch (e) { return fb; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+
+  var records = lsGet(LS_REC, []);
+  if (!Array.isArray(records)) records = [];
+  var savedBranch = lsGet(LS_BRANCH, null);
+  // 데스크 기기는 한 지점에 놓여 있으니 마지막으로 고른 지점을 기억해 둔다
+  var state = { branch: BRANCHES[savedBranch] ? savedBranch : null, plan: null, payMode: "price", custom: "", expiry: "", count: null };
   var WD = ["일", "월", "화", "수", "목", "금", "토"];
   function won(n) { return Number(n).toLocaleString("ko-KR"); }
   function md(t) { var d = new Date(t); return (d.getUTCMonth() + 1) + "/" + d.getUTCDate() + "(" + WD[d.getUTCDay()] + ")"; }
@@ -409,6 +486,12 @@
   }
 
   /* ---------- 렌더 ---------- */
+  function renderBranch() {
+    document.getElementById("branchOpts").innerHTML = Object.keys(BRANCHES).map(function (id) {
+      return '<button type="button" class="opt" data-branch="' + id + '" aria-pressed="' + (state.branch === id) + '"><b>' + BRANCHES[id] + "</b></button>";
+    }).join("");
+  }
+
   function renderPlans() {
     document.getElementById("planOpts").innerHTML = Object.keys(PLANS).map(function (id) {
       var p = PLANS[id];
@@ -454,8 +537,13 @@
     }
   }
 
-  var lastCopy = "";
+  var lastCopy = "", lastResult = null;
   function renderResult() {
+    lastResult = null;
+    renderResultInner();
+    document.getElementById("logCard").hidden = !lastResult;
+  }
+  function renderResultInner() {
     var box = document.getElementById("result");
     var p = PLANS[state.plan];
     if (!p) { box.innerHTML = ""; return; }
@@ -506,14 +594,83 @@
       + '<div class="row" style="margin-top:14px"><button class="btn" id="copyBtn">계산 내용 복사</button>'
       +   '<button class="btn ghost" id="resetBtn" style="flex:none">새로 계산</button></div>';
 
-    lastCopy = "[담장 환불] " + p.name + " / 결제 " + won(paid) + "원(" + payLabel() + ") / "
+    lastResult = { r: r, paid: paid, remain: remain };
+    lastCopy = "[담장 환불] " + (state.branch ? BRANCHES[state.branch] + " / " : "") + p.name + " / 결제 " + won(paid) + "원(" + payLabel() + ") / "
       + (p.kind === "period" ? "만료 " + state.expiry + " / 잔여 " + r.units + "일" : "잔여 " + r.units + "회")
       + " → 환불 " + won(r.refund) + "원, 재결제 " + won(r.recharge) + "원"
       + " (" + won(paid) + " ÷ " + p.base + " × " + r.units + ")"
       + (r.capped ? " ※기준 일수 초과, 담당자 확인 필요" : "");
   }
 
-  function render() { renderPlans(); renderPay(); renderRemain(); renderResult(); }
+  function fmtPhone(d) {
+    d = String(d).replace(/[^0-9]/g, "").slice(0, 11);
+    if (d.length === 11) return d.slice(0, 3) + "-" + d.slice(3, 7) + "-" + d.slice(7);
+    if (d.length === 10) return d.slice(0, 3) + "-" + d.slice(3, 6) + "-" + d.slice(6);
+    if (d.length > 7) return d.slice(0, 3) + "-" + d.slice(3, 7) + "-" + d.slice(7);
+    if (d.length > 3) return d.slice(0, 3) + "-" + d.slice(3);
+    return d;
+  }
+  function z2(n) { return (n < 10 ? "0" : "") + n; }
+  function fmtAt(iso) {
+    var d = new Date(iso);
+    return (d.getMonth() + 1) + "/" + d.getDate() + " " + z2(d.getHours()) + ":" + z2(d.getMinutes());
+  }
+  function recDetail(x) {
+    return x.planName + " · " + x.payLabel + " " + won(x.paid) + "원 · 잔여 " + x.units + x.unit
+      + (x.expiry ? " (만료 " + x.expiry + ")" : "") + (x.capped ? " · 기준 일수 초과" : "");
+  }
+
+  function renderLog() {
+    document.getElementById("logCount").textContent = records.length;
+    var refund = 0, recharge = 0;
+    records.forEach(function (x) { refund += x.refund; recharge += x.recharge; });
+    document.getElementById("logSummary").textContent = records.length
+      ? "총 " + records.length + "건 · 환불 합계 " + won(refund) + "원 · 재결제 합계 " + won(recharge) + "원"
+      : "";
+    document.getElementById("csvBtn").disabled = !records.length;
+    document.getElementById("clearRecs").hidden = !records.length;
+    var box = document.getElementById("logList");
+    if (!records.length) {
+      box.innerHTML = '<p class="empty">아직 저장된 기록이 없습니다.<br>계산기에서 환불 금액을 낸 뒤 이름과 연락처를 적어 저장하세요.</p>';
+      return;
+    }
+    box.innerHTML = records.slice().reverse().map(function (x) {
+      return '<div class="rec"><div class="rec-hd"><b>' + esc(x.name) + '</b><span class="ph">' + esc(x.phone) + "</span>"
+        + '<span class="chip">' + esc(BRANCHES[x.branch] || x.branch) + "</span><time>" + fmtAt(x.at) + "</time></div>"
+        + '<div class="rec-bd">' + esc(recDetail(x)) + "</div>"
+        + '<div class="rec-amt"><span>환불 <b>' + won(x.refund) + "원</b></span><span>재결제 <b>" + won(x.recharge) + "원</b></span>"
+        + '<button type="button" data-del="' + esc(x.id) + '">삭제</button></div>'
+        + (x.memo ? '<div class="rec-memo">메모: ' + esc(x.memo) + "</div>" : "")
+        + "</div>";
+    }).join("");
+  }
+
+  function resetCalc() {
+    state.plan = null; state.payMode = "price"; state.custom = ""; state.expiry = ""; state.count = null;
+    ["customAmount", "expiry", "recName", "recPhone", "recMemo"].forEach(function (id) { document.getElementById(id).value = ""; });
+    render();
+  }
+
+  function csvCell(v) { return '"' + String(v === undefined || v === null ? "" : v).replace(/"/g, '""') + '"'; }
+  function exportCsv() {
+    var rows = [["일시", "지점", "이름", "연락처", "회원권", "결제구분", "결제금액", "만료일", "잔여", "환불금액", "재결제금액", "메모"]];
+    records.forEach(function (x) {
+      var d = new Date(x.at);
+      rows.push([d.getFullYear() + "-" + z2(d.getMonth() + 1) + "-" + z2(d.getDate()) + " " + z2(d.getHours()) + ":" + z2(d.getMinutes()),
+        BRANCHES[x.branch] || x.branch, x.name, x.phone, x.planName, x.payLabel, x.paid, x.expiry || "", x.units + x.unit,
+        x.refund, x.recharge, (x.capped ? "[기준 일수 초과] " : "") + (x.memo || "")]);
+    });
+    // 엑셀이 한글을 깨뜨리지 않도록 BOM 을 붙인다
+    var csv = String.fromCharCode(0xFEFF) + rows.map(function (r) { return r.map(csvCell).join(","); }).join(String.fromCharCode(13, 10));
+    var n = new Date();
+    var url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    var a = document.createElement("a");
+    a.href = url; a.download = "담장-환불기록-" + n.getFullYear() + z2(n.getMonth() + 1) + z2(n.getDate()) + ".csv";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function render() { renderBranch(); renderPlans(); renderPay(); renderRemain(); renderResult(); renderLog(); }
 
   /* ---------- 상호작용 ---------- */
   function toast(msg) {
@@ -533,6 +690,52 @@
 
   document.addEventListener("click", function (e) {
     var b;
+    if ((b = e.target.closest("[data-branch]"))) {
+      state.branch = b.dataset.branch; lsSet(LS_BRANCH, state.branch); render(); return;
+    }
+    if (e.target.closest("#saveRec")) {
+      if (!lastResult) return;
+      if (!state.branch) {
+        toast("결제 지점을 먼저 선택해 주세요.");
+        document.getElementById("branchCard").scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+      var nameEl = document.getElementById("recName"), phoneEl = document.getElementById("recPhone");
+      var name = nameEl.value.trim(), digits = phoneEl.value.replace(/[^0-9]/g, "");
+      if (!name) { toast("회원 이름을 적어 주세요."); nameEl.focus(); return; }
+      if (digits.length < 9) { toast("연락처를 끝까지 적어 주세요."); phoneEl.focus(); return; }
+      var r = lastResult.r, pl = r.plan;
+      var rec = {
+        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: new Date().toISOString(),
+        branch: state.branch, name: name, phone: fmtPhone(digits), memo: document.getElementById("recMemo").value.trim(),
+        plan: state.plan, planName: pl.name, payLabel: payLabel(), paid: lastResult.paid,
+        expiry: pl.kind === "period" ? state.expiry : "", units: r.units, unit: pl.kind === "period" ? "일" : "회",
+        refund: r.refund, recharge: r.recharge, capped: !!r.capped
+      };
+      records.push(rec);
+      if (!lsSet(LS_REC, records)) {
+        records.pop();
+        toast("이 브라우저에서는 저장할 수 없습니다. 계산 내용을 복사해 따로 적어 주세요.");
+        return;
+      }
+      resetCalc(); window.scrollTo({ top: 0, behavior: "smooth" });
+      toast(name + "님 환불 기록을 저장했습니다. (총 " + records.length + "건)");
+      return;
+    }
+    if ((b = e.target.closest("[data-del]"))) {
+      var target = records.filter(function (x) { return x.id === b.dataset.del; })[0];
+      if (target && confirm(target.name + "님 기록을 삭제할까요?")) {
+        records = records.filter(function (x) { return x.id !== target.id; }); lsSet(LS_REC, records); renderLog();
+      }
+      return;
+    }
+    if (e.target.closest("#csvBtn")) { if (records.length) exportCsv(); return; }
+    if (e.target.closest("#clearRecs")) {
+      if (records.length && confirm("이 기기에 저장된 환불 기록 " + records.length + "건을 모두 삭제합니다. CSV로 내려받으셨나요?")) {
+        records = []; lsSet(LS_REC, records); renderLog();
+      }
+      return;
+    }
     if ((b = e.target.closest("[data-plan]"))) {
       if (state.plan !== b.dataset.plan) { state.plan = b.dataset.plan; state.payMode = "price"; state.custom = ""; state.count = null;
         document.getElementById("customAmount").value = ""; }
@@ -550,9 +753,7 @@
       return;
     }
     if (e.target.closest("#resetBtn")) {
-      state = { plan: null, payMode: "price", custom: "", expiry: "", count: null };
-      document.getElementById("customAmount").value = ""; document.getElementById("expiry").value = "";
-      render(); window.scrollTo({ top: 0, behavior: "smooth" }); return;
+      resetCalc(); window.scrollTo({ top: 0, behavior: "smooth" }); return;
     }
     if (e.target.closest("#checksReset")) {
       document.querySelectorAll("#checks input").forEach(function (c) { c.checked = false; }); return;
@@ -560,8 +761,7 @@
     if ((b = e.target.closest(".tabs button[data-tab]"))) {
       var tab = b.dataset.tab;
       document.querySelectorAll(".tabs button").forEach(function (x) { x.setAttribute("aria-selected", x.dataset.tab === tab ? "true" : "false"); });
-      document.getElementById("pane-calc").hidden = tab !== "calc";
-      document.getElementById("pane-manual").hidden = tab !== "manual";
+      ["calc", "log", "manual"].forEach(function (t) { document.getElementById("pane-" + t).hidden = t !== tab; });
       window.scrollTo({ top: 0, behavior: "auto" });
     }
   });
@@ -572,6 +772,7 @@
     this.value = digits ? Number(digits).toLocaleString("ko-KR") : "";
     renderResult();
   });
+  document.getElementById("recPhone").addEventListener("input", function () { this.value = fmtPhone(this.value); });
   document.getElementById("expiry").addEventListener("input", function () { state.expiry = this.value; renderResult(); });
   document.getElementById("expiry").addEventListener("change", function () { state.expiry = this.value; renderResult(); });
 
