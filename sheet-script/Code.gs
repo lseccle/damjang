@@ -1,18 +1,15 @@
 /**
  * 담장 환불 기록 — 구글 시트 저장용 웹 앱
  *
- * 쓰는 법
+ * 쓰는 법 (고칠 곳 없음 — 그대로 붙여넣는다)
  *   1. 환불 기록을 모을 구글 시트에서 [확장 프로그램 → Apps Script] 를 연다.
- *   2. 이 파일 내용을 통째로 붙여넣고, 바로 아래 PASSCODE 한 줄만 바꾼다.
+ *   2. 이 파일 내용을 통째로 붙여넣고 저장한다.
  *   3. [배포 → 새 배포 → 웹 앱] 에서 실행 계정 "나", 액세스 권한 "모든 사용자" 로 배포한다.
  *   4. 나온 웹 앱 URL 을 환불 계산기 페이지에 연결한다.
  *
  * 이 웹 앱은 기록을 "추가"만 한다. 조회·수정·삭제는 시트에서 직접 한다.
- * 비밀번호는 이 스크립트 안에서만 확인한다. 페이지 소스에는 들어가지 않는다.
+ * 비밀번호를 두지 않으므로 주소를 아는 사람은 줄을 추가할 수 있다. 그래서 값은 여기서 모두 다시 검증한다.
  */
-var PASSCODE = "여기에-직원-비밀번호";   // ← 이 줄만 바꾸세요
-
-var PLACEHOLDER = "여기에-직원-비밀번호";
 var SHEET_NAME = "환불기록";
 var TZ = "Asia/Seoul";
 var HEADERS = ["ID", "저장일시", "지점", "이름", "연락처", "회원권", "결제구분", "결제금액",
@@ -45,11 +42,6 @@ function json_(obj) {
 }
 
 function handle_(req) {
-  if (!PASSCODE || PASSCODE === PLACEHOLDER) return { ok: false, error: "setup" };
-  if (String(req.pass || "") !== PASSCODE) {
-    Utilities.sleep(600);               // 비밀번호를 마구 넣어 보는 시도를 늦춘다
-    return { ok: false, error: "auth" };
-  }
   switch (req.action) {
     case "ping":   return { ok: true };
     case "add":    return add_(req.record || {});
