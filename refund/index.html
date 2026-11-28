@@ -82,6 +82,13 @@
     background: var(--surface); color: var(--muted);
     border: 1px solid var(--line-strong); border-radius: 999px; padding: 10px 10px; white-space: nowrap;
   }
+  .tabs a {
+    display: inline-flex; align-items: center; justify-content: center; flex: 1; white-space: nowrap;
+    font-size: 14px; font-weight: 500; text-decoration: none;
+    background: var(--surface); color: var(--brand);
+    border: 1px solid var(--line-strong); border-radius: 999px; padding: 10px 10px;
+  }
+  .tabs a:hover { border-color: var(--brand); }
   .tabs button .pill {
     min-width: 20px; padding: 1px 6px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
     background: var(--line); color: var(--muted); font-variant-numeric: tabular-nums;
@@ -272,7 +279,8 @@
 
   <nav class="tabs" role="tablist">
     <button role="tab" data-tab="calc" aria-selected="true">계산기</button>
-    <button role="tab" data-tab="log" aria-selected="false">환불 기록<span class="pill" id="logCount">0</span></button>
+    <button role="tab" data-tab="log" aria-selected="false" id="logTab">환불 기록<span class="pill" id="logCount">0</span></button>
+    <a id="sheetLink" target="_blank" rel="noopener" hidden>환불 기록 시트<span aria-hidden="true"> ↗</span></a>
     <button role="tab" data-tab="manual" aria-selected="false">매뉴얼</button>
   </nav>
 
@@ -320,13 +328,20 @@
 
       <div class="card" id="logCard">
         <h2>환불 기록 남기기</h2>
-        <p class="hint">환불 처리를 마친 뒤 회원 정보를 적어 저장하세요. 위 계산 내용이 함께 기록됩니다.</p>
+        <p class="hint" id="logHint">환불 처리를 마친 뒤 회원 정보를 적어 저장하세요. 위 계산 내용이 함께 기록됩니다.</p>
         <div class="form2">
           <label>이름<input type="text" id="recName" autocomplete="off" maxlength="20" placeholder="회원 이름"></label>
           <label>연락처<input type="tel" id="recPhone" inputmode="numeric" autocomplete="off" maxlength="13" placeholder="010-0000-0000"></label>
         </div>
         <label class="memo">메모 (선택)<input type="text" id="recMemo" autocomplete="off" maxlength="80" placeholder="특이사항이 있으면 적어 주세요"></label>
+        <label class="memo" id="recPassWrap" hidden>직원 비밀번호 (이 기기에서 처음 한 번만)<input type="password" id="recPass" autocomplete="off" placeholder="비밀번호"></label>
         <div class="row" style="margin-top:12px"><button class="btn" id="saveRec">기록 저장</button></div>
+      </div>
+
+      <div class="card" id="localLeft" hidden>
+        <h2>이 기기에만 남아 있는 기록</h2>
+        <p class="hint" id="localLeftText"></p>
+        <div class="row" style="margin-top:10px"><button class="btn ghost" id="uploadLocal">시트로 올리기</button></div>
       </div>
     </section>
 
@@ -479,6 +494,43 @@
 
   var records = lsGet(LS_REC, []);
   if (!Array.isArray(records)) records = [];
+
+  // 환불 기록을 모으는 구글 시트 웹 앱 주소. 비워 두면 기록은 이 기기에만 저장된다.
+  var API_URL = "";
+  // 직원이 기록을 확인하러 가는 시트. 공유 설정이 "제한됨"이어야 권한 있는 계정만 열 수 있다.
+  var SHEET_URL = "";
+  var REMOTE = !!API_URL;
+  var LS_PASS = "damjang_refund_pass";
+  var pass = REMOTE ? String(lsGet(LS_PASS, "") || "") : "";
+
+  // 페이지는 시트에 줄을 "추가"만 한다. 읽어 오는 길은 만들지 않았다.
+  function api(action, extra, usePass) {
+    var body = { action: action, pass: usePass === undefined ? pass : usePass };
+    Object.keys(extra || {}).forEach(function (k) { body[k] = extra[k]; });
+    var ctl = window.AbortController ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { ctl.abort(); }, 25000) : null;
+    return fetch(API_URL, {
+      method: "POST", redirect: "follow",
+      // 단순 요청으로 보내야 브라우저가 사전 확인(preflight)을 하지 않는다. Apps Script 는 그 요청에 답하지 못한다.
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined
+    }).then(function (res) {
+      if (!res.ok) throw new Error("http");
+      return res.json();
+    }).then(function (j) {
+      if (timer) clearTimeout(timer);
+      if (!j || !j.ok) { var er = new Error((j && j.error) || "fail"); er.code = j && j.error; throw er; }
+      return j;
+    }, function (er) { if (timer) clearTimeout(timer); throw er; });
+  }
+  function apiMessage(er) {
+    var code = er && er.code;
+    if (code === "auth") return "비밀번호가 맞지 않습니다.";
+    if (code === "setup") return "시트 스크립트의 비밀번호가 아직 설정되지 않았습니다. 담당자에게 알려 주세요.";
+    if (code === "invalid" || code === "mismatch") return "시트가 입력값을 받아들이지 않았습니다. 새로 계산해 다시 저장해 주세요.";
+    return "시트에 연결하지 못했습니다. 인터넷을 확인하고 다시 눌러 주세요.";
+  }
+  function forgetPass() { pass = ""; lsSet(LS_PASS, ""); }
   var savedBranch = lsGet(LS_BRANCH, null);
   // 데스크 기기는 한 지점에 놓여 있으니 마지막으로 고른 지점을 기억해 둔다
   var state = { branch: BRANCHES[savedBranch] ? savedBranch : null, plan: null, payMode: "price", custom: "", expiry: "", count: null };
@@ -660,9 +712,44 @@
     }).join("");
   }
 
+  // 시트가 연결되면 기록 탭을 없애고 시트로 가는 링크만 둔다
+  function renderRemote() {
+    document.getElementById("logTab").hidden = REMOTE;
+    var link = document.getElementById("sheetLink");
+    link.hidden = !(REMOTE && SHEET_URL);
+    if (REMOTE && SHEET_URL) link.href = SHEET_URL;
+    document.getElementById("recPassWrap").hidden = !(REMOTE && !pass);
+    if (REMOTE) document.getElementById("logHint").textContent = "환불 처리를 마친 뒤 회원 정보를 적어 저장하세요. 위 계산 내용과 함께 담장 구글 시트에 바로 기록됩니다.";
+    var left = REMOTE && records.length > 0;
+    document.getElementById("localLeft").hidden = !left;
+    if (left) document.getElementById("localLeftText").textContent = "시트 연결 전에 이 기기에 저장해 둔 기록 " + records.length + "건이 있습니다. 시트로 올리면 다른 기록과 함께 볼 수 있습니다.";
+  }
+
+  // 시트 연결 전에 기기에 저장해 둔 기록을 하나씩 올린다. 올라간 것만 기기에서 지운다.
+  function uploadLocal() {
+    var passEl = document.getElementById("recPass"), tryPass = pass || passEl.value;
+    if (!tryPass) { toast("직원 비밀번호를 위 칸에 먼저 입력해 주세요."); passEl.focus(); return; }
+    var btn = document.getElementById("uploadLocal"), queue = records.slice(), done = 0;
+    if (btn.disabled) return;
+    btn.disabled = true; btn.textContent = "올리는 중…";
+    var finish = function (msg) { btn.disabled = false; btn.textContent = "시트로 올리기"; toast(msg); render(); };
+    (function next() {
+      if (!queue.length) { finish(done + "건을 시트로 올렸습니다."); return; }
+      var x = queue.shift();
+      api("add", { record: x }, tryPass).then(function () {
+        if (!pass) { pass = tryPass; lsSet(LS_PASS, pass); }
+        records = records.filter(function (r) { return r.id !== x.id; }); lsSet(LS_REC, records);
+        done++; next();
+      }, function (er) {
+        if (er && er.code === "auth") forgetPass();
+        finish(apiMessage(er));
+      });
+    })();
+  }
+
   function resetCalc() {
     state.plan = null; state.payMode = "price"; state.custom = ""; state.expiry = ""; state.count = null;
-    ["customAmount", "expiry", "recName", "recPhone", "recMemo"].forEach(function (id) { document.getElementById(id).value = ""; });
+    ["customAmount", "expiry", "recName", "recPhone", "recMemo", "recPass"].forEach(function (id) { document.getElementById(id).value = ""; });
     render();
   }
 
@@ -685,7 +772,7 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
 
-  function render() { renderBranch(); renderPlans(); renderPay(); renderRemain(); renderResult(); renderLog(); }
+  function render() { renderBranch(); renderPlans(); renderPay(); renderRemain(); renderResult(); renderLog(); renderRemote(); }
 
   /* ---------- 상호작용 ---------- */
   function toast(msg) {
@@ -727,6 +814,22 @@
         expiry: pl.kind === "period" ? state.expiry : "", units: r.units, unit: pl.kind === "period" ? "일" : "회",
         refund: r.refund, recharge: r.recharge, capped: !!r.capped
       };
+      if (REMOTE) {
+        var passEl = document.getElementById("recPass"), tryPass = pass || passEl.value;
+        if (!tryPass) { toast("직원 비밀번호를 입력해 주세요."); passEl.focus(); return; }
+        var saveBtn = document.getElementById("saveRec");
+        if (saveBtn.disabled) return;
+        saveBtn.disabled = true; saveBtn.textContent = "저장 중…";
+        api("add", { record: rec }, tryPass).then(function () {
+          if (!pass) { pass = tryPass; lsSet(LS_PASS, pass); }
+          resetCalc(); window.scrollTo({ top: 0, behavior: "smooth" });
+          toast(name + "님 환불 기록을 시트에 저장했습니다.");
+        }, function (er) {
+          if (er && er.code === "auth") { forgetPass(); renderRemote(); }
+          toast(apiMessage(er));          // 입력한 내용은 그대로 두어 다시 누를 수 있게 한다
+        }).then(function () { saveBtn.disabled = false; saveBtn.textContent = "기록 저장"; });
+        return;
+      }
       records.push(rec);
       if (!lsSet(LS_REC, records)) {
         records.pop();
@@ -737,6 +840,7 @@
       toast(name + "님 환불 기록을 저장했습니다. (총 " + records.length + "건)");
       return;
     }
+    if (e.target.closest("#uploadLocal")) { uploadLocal(); return; }
     if ((b = e.target.closest("[data-del]"))) {
       var target = records.filter(function (x) { return x.id === b.dataset.del; })[0];
       if (target && confirm(target.name + "님 기록을 삭제할까요?")) {
