@@ -121,7 +121,6 @@
   .opts.count { grid-template-columns: repeat(5, 1fr); }
   .opts.branch { grid-template-columns: repeat(2, 1fr); }
   .opts.branch .opt { align-items: center; }
-  .opts.two { grid-template-columns: repeat(2, 1fr); }
   @media (max-width: 560px) { .opts.plans { grid-template-columns: repeat(2, 1fr); } }
   .opt {
     appearance: none; cursor: pointer; font: inherit; text-align: left;
@@ -354,14 +353,8 @@
     <!-- ============ 일할 구매 ============ -->
     <section class="pane" id="pane-buy" hidden>
       <div class="card">
-        <h2><span class="n">1</span>기준 회원권</h2>
-        <p class="hint">최종 영업일(1/9)까지만 이용하는 개월권을 새로 결제할 때 씁니다. 일할 구매는 할인 없이 <b>정가 기준</b>으로만 계산합니다.</p>
-        <div class="opts two" id="buyPlanOpts"></div>
-      </div>
-
-      <div class="card">
-        <h2><span class="n">2</span>이용 시작일</h2>
-        <p class="hint">시작일과 1/9(토)를 모두 포함해 이용 일수를 셉니다.</p>
+        <h2>이용 시작일</h2>
+        <p class="hint">최종 영업일(1/9)까지만 이용하는 개월권을 새로 결제할 때 씁니다. 할인 없이 <b>1개월권 정가 기준</b>으로만 계산하고, 시작일과 1/9(토)를 모두 포함해 이용 일수를 셉니다.</p>
         <div class="field">
           <input type="date" id="buyStart" max="2027-01-09" aria-label="이용 시작일">
         </div>
@@ -460,8 +453,8 @@
         <h2>5. 일할 구매 (환불과 별개)</h2>
         <p class="hint">환불이 아니라, 최종 영업일(1/9)까지만 이용할 개월권을 새로 결제하려는 분께 안내하는 금액입니다. "일할 구매" 탭에서 계산합니다.</p>
         <div class="rule">
-          <p>결제 금액 = 정가 ÷ 30일(1개월권) 또는 90일(3개월권) × 이용 시작일부터 1/9까지의 일수</p>
-          <p class="ex">시작일과 1/9를 모두 포함해 셉니다. 할인가는 적용하지 않고 정가로만 계산합니다.<br>예) 12/20 시작, 1개월권 정가 130,000원 기준 → 130,000 ÷ 30일 × 21일(12/20 ~ 1/9) = 91,000원</p>
+          <p>결제 금액 = 1개월권 정가 ÷ 30일 × 이용 시작일부터 1/9까지의 일수</p>
+          <p class="ex">시작일과 1/9를 모두 포함해 셉니다. 할인가는 적용하지 않고 1개월권 정가로만 계산합니다.<br>예) 12/20 시작 → 130,000 ÷ 30일 × 21일(12/20 ~ 1/9) = 91,000원</p>
         </div>
         <ul class="notes">
           <li>일할 구매는 환불 기록 시트에 남기지 않습니다.</li>
@@ -523,14 +516,14 @@
     return out;
   }
 
-  // 일할 구매 = 정가 × 이용 일수 ÷ 기준 일수. 할인가는 쓰지 않는다. 시작일과 1/9 를 모두 이용일로 세고, 마지막에 한 번만 반올림한다.
-  function computeBuy(planId, start) {
-    var p = PLANS[planId];
-    if (!p || p.kind !== "period" || start === null || start === undefined) return null;
+  // 일할 구매 = 1개월권 정가 × 이용 일수 ÷ 30일. 할인가도 3개월권 기준도 쓰지 않는다. 시작일과 1/9 를 모두 이용일로 세고, 마지막에 한 번만 반올림한다.
+  function computeBuy(start) {
+    var p = PLANS.m1;
+    if (start === null || start === undefined) return null;
     var out = { plan: p, price: p.price, days: Math.round((CLOSE - start) / DAY) + 1, warns: [] };
     if (out.days <= 0) { out.none = true; out.amount = 0; return out; }
     out.amount = Math.round(p.price * out.days / p.base);
-    if (out.days > p.base) out.warns.push("이용 일수(" + out.days + "일)가 " + p.name + " 기준 " + p.base + "일보다 길어, 결제 금액이 " + p.name + " 정가보다 큽니다.");
+    if (out.days > p.base) out.warns.push("이용 일수(" + out.days + "일)가 " + p.base + "일보다 길어, 결제 금액이 " + p.name + " 정가보다 큽니다.");
     return out;
   }
   /*CALC-END*/
@@ -582,7 +575,7 @@
   // 일할 구매: 오늘부터 이용하는 경우가 가장 많으니 시작일은 오늘로 채워 둔다 (영업 종료 뒤에는 비워 둔다)
   var buy = (function () {
     var n = new Date(), today = n.getFullYear() + "-" + z2(n.getMonth() + 1) + "-" + z2(n.getDate());
-    return { plan: "m1", start: Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) <= CLOSE ? today : "" };
+    return { start: Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) <= CLOSE ? today : "" };
   })();
   var WD = ["일", "월", "화", "수", "목", "금", "토"];
   function won(n) { return Number(n).toLocaleString("ko-KR"); }
@@ -715,21 +708,11 @@
   }
 
   /* ---------- 일할 구매 ---------- */
-  function renderBuyOpts() {
-    document.getElementById("buyPlanOpts").innerHTML = Object.keys(PLANS).filter(function (id) {
-      return PLANS[id].kind === "period";
-    }).map(function (id) {
-      var p = PLANS[id];
-      return '<button type="button" class="opt" data-bplan="' + id + '" aria-pressed="' + (buy.plan === id) + '">'
-        + "<b>" + p.name + "</b><span>정가 " + won(p.price) + "원 · " + p.base + "일 기준</span></button>";
-    }).join("");
-  }
-
   var lastBuyCopy = "";
   function renderBuyResult() {
     var box = document.getElementById("buyResult");
-    var p = PLANS[buy.plan], price = p.price, start = parseDate(buy.start);
-    var r = computeBuy(buy.plan, start);
+    var p = PLANS.m1, price = p.price, start = parseDate(buy.start);
+    var r = computeBuy(start);
     lastBuyCopy = "";
     if (!r) {
       box.innerHTML = '<div class="heroes idle">'
@@ -758,7 +741,7 @@
     lastBuyCopy = "[담장 일할 구매] " + p.name + " 기준 / " + "정가 " + won(price) + "원 / 이용 " + buy.start + " ~ 2027-01-09 (" + r.days + "일)"
       + " → 결제 " + won(r.amount) + "원 (" + won(price) + " ÷ " + p.base + " × " + r.days + ")";
   }
-  function renderBuy() { renderBuyOpts(); renderBuyResult(); }
+  function renderBuy() { renderBuyResult(); }
 
   function fmtPhone(d) {
     d = String(d).replace(/[^0-9]/g, "").slice(0, 11);
@@ -957,9 +940,6 @@
       render();
       if (state.payMode === "custom") document.getElementById("customAmount").focus();
       return;
-    }
-    if ((b = e.target.closest("[data-bplan]"))) {
-      buy.plan = b.dataset.bplan; renderBuy(); return;
     }
     if (e.target.closest("#buyCopyBtn")) {
       if (!lastBuyCopy) return;
