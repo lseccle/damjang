@@ -214,6 +214,8 @@
     padding: 11px 13px; width: 100%; min-width: 0;
   }
   .form2 input:focus, label.memo input:focus { outline: none; border-color: var(--brand); background: var(--soft); }
+  .form2.dates2 input { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .linkbtn { appearance: none; cursor: pointer; font: inherit; background: none; border: 0; padding: 0; color: var(--brand); text-decoration: underline; }
   .btn.sm { padding: 8px 13px; font-size: 13px; border-radius: 9px; flex: none; }
   .btn.danger { color: var(--brand); border-color: var(--brand); }
   .btn:disabled { opacity: .4; cursor: not-allowed; }
@@ -353,11 +355,14 @@
     <!-- ============ 일할 구매 ============ -->
     <section class="pane" id="pane-buy" hidden>
       <div class="card">
-        <h2>이용 시작일</h2>
-        <p class="hint">최종 영업일(1/9)까지만 이용하는 개월권을 새로 결제할 때 씁니다. 할인 없이 <b>1개월권 정가 기준</b>으로만 계산하고, 시작일과 1/9(토)를 모두 포함해 이용 일수를 셉니다.</p>
-        <div class="field">
-          <input type="date" id="buyStart" max="2027-01-09" aria-label="이용 시작일">
+        <h2>이용 기간</h2>
+        <p class="hint">정해진 날까지만 이용하는 개월권을 새로 결제할 때 씁니다. 할인 없이 <b>1개월권 정가 기준</b>으로만 계산하고, 시작일과 종료일을 모두 포함해 이용 일수를 셉니다.</p>
+        <div class="form2 dates2">
+          <label>이용 시작일<input type="date" id="buyStart" aria-label="이용 시작일"></label>
+          <label>이용 종료일<input type="date" id="buyEnd" aria-label="이용 종료일"></label>
         </div>
+        <p class="hint" style="margin-top:9px">종료일은 최종 영업일(1/9)로 채워 두었습니다. 더 이르거나 늦은 날까지 이용하면 바꿔 주세요.
+          <button type="button" class="linkbtn" id="buyEndReset" hidden>1/9로 되돌리기</button></p>
       </div>
 
       <div id="buyResult"></div>
@@ -451,10 +456,10 @@
 
       <div class="card">
         <h2>5. 일할 구매 (환불과 별개)</h2>
-        <p class="hint">환불이 아니라, 최종 영업일(1/9)까지만 이용할 개월권을 새로 결제하려는 분께 안내하는 금액입니다. "일할 구매" 탭에서 계산합니다.</p>
+        <p class="hint">환불이 아니라, 최종 영업일(1/9) 등 정해진 날까지만 이용할 개월권을 새로 결제하려는 분께 안내하는 금액입니다. "일할 구매" 탭에서 계산합니다.</p>
         <div class="rule">
-          <p>결제 금액 = 1개월권 정가 ÷ 30일 × 이용 시작일부터 1/9까지의 일수</p>
-          <p class="ex">시작일과 1/9를 모두 포함해 셉니다. 할인가는 적용하지 않고 1개월권 정가로만 계산합니다.<br>예) 12/20 시작 → 130,000 ÷ 30일 × 21일(12/20 ~ 1/9) = 91,000원</p>
+          <p>결제 금액 = 1개월권 정가 ÷ 30일 × 이용 시작일부터 종료일까지의 일수</p>
+          <p class="ex">시작일과 종료일을 모두 포함해 셉니다. 종료일은 기본이 1/9이고, 그보다 이르거나 늦은 날로 바꿀 수 있습니다. 할인가는 적용하지 않고 1개월권 정가로만 계산합니다.<br>예) 12/20 시작 → 130,000 ÷ 30일 × 21일(12/20 ~ 1/9) = 91,000원</p>
         </div>
         <ul class="notes">
           <li>일할 구매는 환불 기록 시트에 남기지 않습니다.</li>
@@ -516,11 +521,12 @@
     return out;
   }
 
-  // 일할 구매 = 1개월권 정가 × 이용 일수 ÷ 30일. 할인가도 3개월권 기준도 쓰지 않는다. 시작일과 1/9 를 모두 이용일로 세고, 마지막에 한 번만 반올림한다.
-  function computeBuy(start) {
+  // 일할 구매 = 1개월권 정가 × 이용 일수 ÷ 30일. 할인가도 3개월권 기준도 쓰지 않는다.
+  // 시작일과 종료일을 모두 이용일로 세고, 마지막에 한 번만 반올림한다. 종료일은 기본이 최종 영업일이고, 그보다 뒤 날짜도 그대로 계산한다.
+  function computeBuy(start, end) {
     var p = PLANS.m1;
-    if (start === null || start === undefined) return null;
-    var out = { plan: p, price: p.price, days: Math.round((CLOSE - start) / DAY) + 1, warns: [] };
+    if (start === null || start === undefined || end === null || end === undefined) return null;
+    var out = { plan: p, price: p.price, days: Math.round((end - start) / DAY) + 1, warns: [] };
     if (out.days <= 0) { out.none = true; out.amount = 0; return out; }
     out.amount = Math.round(p.price * out.days / p.base);
     if (out.days > p.base) out.warns.push("이용 일수(" + out.days + "일)가 " + p.base + "일보다 길어, 결제 금액이 " + p.name + " 정가보다 큽니다.");
@@ -572,10 +578,11 @@
   // 데스크 기기는 한 지점에 놓여 있으니 마지막으로 고른 지점을 기억해 둔다
   var state = { branch: BRANCHES[savedBranch] ? savedBranch : null, plan: null, payMode: "price", custom: "", expiry: "", count: null };
   function z2(n) { return (n < 10 ? "0" : "") + n; }
+  var CLOSE_STR = "2027-01-09";
   // 일할 구매: 오늘부터 이용하는 경우가 가장 많으니 시작일은 오늘로 채워 둔다 (영업 종료 뒤에는 비워 둔다)
   var buy = (function () {
     var n = new Date(), today = n.getFullYear() + "-" + z2(n.getMonth() + 1) + "-" + z2(n.getDate());
-    return { start: Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) <= CLOSE ? today : "" };
+    return { end: CLOSE_STR, start: Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) <= CLOSE ? today : "" };
   })();
   var WD = ["일", "월", "화", "수", "목", "금", "토"];
   function won(n) { return Number(n).toLocaleString("ko-KR"); }
@@ -711,26 +718,28 @@
   var lastBuyCopy = "";
   function renderBuyResult() {
     var box = document.getElementById("buyResult");
-    var p = PLANS.m1, price = p.price, start = parseDate(buy.start);
-    var r = computeBuy(start);
+    var p = PLANS.m1, price = p.price, start = parseDate(buy.start), end = parseDate(buy.end);
+    var r = computeBuy(start, end);
+    document.getElementById("buyEndReset").hidden = buy.end === CLOSE_STR;
     lastBuyCopy = "";
     if (!r) {
       box.innerHTML = '<div class="heroes idle">'
-        + '<div class="hero"><div class="k">결제할 금액</div><div class="v">–</div><div class="d">1/9까지 이용하는 금액</div></div>'
-        + '<div class="hero alt"><div class="k">이용 일수</div><div class="v">–</div><div class="d">시작일 ~ 1/9(토)</div></div>'
-        + '</div><p class="hint" style="text-align:center;margin-top:10px">남은 입력: 이용 시작일</p>';
+        + '<div class="hero"><div class="k">결제할 금액</div><div class="v">–</div><div class="d">종료일까지 이용하는 금액</div></div>'
+        + '<div class="hero alt"><div class="k">이용 일수</div><div class="v">–</div><div class="d">시작일 ~ 종료일</div></div>'
+        + '</div><p class="hint" style="text-align:center;margin-top:10px">남은 입력: '
+        + [start === null ? "이용 시작일" : "", end === null ? "이용 종료일" : ""].filter(Boolean).join(" · ") + "</p>";
       return;
     }
     if (r.none) {
-      box.innerHTML = '<div class="notice">이용 시작일이 최종 영업일(1/9) 뒤입니다. <b>1/9 이전 날짜</b>로 다시 골라 주세요.</div>';
+      box.innerHTML = '<div class="notice">이용 종료일이 시작일보다 앞입니다. <b>날짜를 다시 골라 주세요.</b></div>';
       return;
     }
-    var range = md(start) + " ~ " + md(CLOSE);
+    var range = md(start) + " ~ " + md(end);
     box.innerHTML =
       (r.warns.length ? "<div>" + r.warns.map(function (w) { return '<div class="notice">' + esc(w) + "</div>"; }).join("") + "</div>" : "")
       + '<div class="heroes" style="margin-top:' + (r.warns.length ? 14 : 0) + 'px">'
       +   '<div class="hero"><div class="k">결제할 금액</div><div class="v">' + won(r.amount) + "<small>원</small></div>"
-      +     '<div class="d">1/9까지 이용하는 금액</div></div>'
+      +     '<div class="d">' + md(end) + "까지 이용하는 금액</div></div>"
       +   '<div class="hero alt"><div class="k">이용 일수</div><div class="v">' + r.days + "<small>일</small></div>"
       +     '<div class="d">' + esc(range) + "</div></div>"
       + "</div>"
@@ -738,7 +747,7 @@
       +   '<p class="hint">' + esc(p.name) + " 기준 · " + "정가 " + won(price) + "원 · 이용 " + r.days + "일 (" + esc(range) + ")</p>"
       +   '<div class="formula">' + won(price) + "원 ÷ " + p.base + "일 × " + r.days + "일 = <b>" + won(r.amount) + "원</b></div></div>"
       + '<div class="row" style="margin-top:14px"><button class="btn" id="buyCopyBtn">계산 내용 복사</button></div>';
-    lastBuyCopy = "[담장 일할 구매] " + p.name + " 기준 / " + "정가 " + won(price) + "원 / 이용 " + buy.start + " ~ 2027-01-09 (" + r.days + "일)"
+    lastBuyCopy = "[담장 일할 구매] " + p.name + " 기준 / " + "정가 " + won(price) + "원 / 이용 " + buy.start + " ~ " + buy.end + " (" + r.days + "일)"
       + " → 결제 " + won(r.amount) + "원 (" + won(price) + " ÷ " + p.base + " × " + r.days + ")";
   }
   function renderBuy() { renderBuyResult(); }
@@ -975,6 +984,13 @@
     renderResult();
   });
   document.getElementById("buyStart").value = buy.start;
+  document.getElementById("buyEnd").value = buy.end;
+  ["input", "change"].forEach(function (ev) {
+    document.getElementById("buyEnd").addEventListener(ev, function () { buy.end = this.value; renderBuyResult(); });
+  });
+  document.getElementById("buyEndReset").addEventListener("click", function () {
+    buy.end = CLOSE_STR; document.getElementById("buyEnd").value = CLOSE_STR; renderBuyResult();
+  });
   ["input", "change"].forEach(function (ev) {
     document.getElementById("buyStart").addEventListener(ev, function () { buy.start = this.value; renderBuyResult(); });
   });
