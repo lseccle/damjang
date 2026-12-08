@@ -95,6 +95,11 @@
   }
   .tabs button[aria-selected="true"] { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 700; }
   .tabs button[aria-selected="true"] .pill { background: rgba(255,255,255,.24); color: #fff; }
+  /* 탭이 네 개라 좁은 화면에서는 글자와 여백을 조금 줄인다 */
+  @media (max-width: 480px) {
+    .tabs { gap: 5px; }
+    .tabs button, .tabs a { font-size: 12.5px; padding: 10px 4px; }
+  }
   :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 6px; }
 
   main { padding-top: 16px; }
@@ -116,6 +121,7 @@
   .opts.count { grid-template-columns: repeat(5, 1fr); }
   .opts.branch { grid-template-columns: repeat(2, 1fr); }
   .opts.branch .opt { align-items: center; }
+  .opts.two { grid-template-columns: repeat(2, 1fr); }
   @media (max-width: 560px) { .opts.plans { grid-template-columns: repeat(2, 1fr); } }
   .opt {
     appearance: none; cursor: pointer; font: inherit; text-align: left;
@@ -279,6 +285,7 @@
 
   <nav class="tabs" role="tablist">
     <button role="tab" data-tab="calc" aria-selected="true">계산기</button>
+    <button role="tab" data-tab="buy" aria-selected="false">일할 구매</button>
     <button role="tab" data-tab="log" aria-selected="false" id="logTab">환불 기록<span class="pill" id="logCount">0</span></button>
     <a id="sheetLink" target="_blank" rel="noopener" hidden>환불 기록 시트<span aria-hidden="true"> ↗</span></a>
     <button role="tab" data-tab="manual" aria-selected="false">매뉴얼</button>
@@ -342,6 +349,25 @@
         <p class="hint" id="localLeftText"></p>
         <div class="row" style="margin-top:10px"><button class="btn ghost" id="uploadLocal">시트로 올리기</button></div>
       </div>
+    </section>
+
+    <!-- ============ 일할 구매 ============ -->
+    <section class="pane" id="pane-buy" hidden>
+      <div class="card">
+        <h2><span class="n">1</span>기준 회원권</h2>
+        <p class="hint">최종 영업일(1/9)까지만 이용하는 개월권을 새로 결제할 때 씁니다. 일할 구매는 할인 없이 <b>정가 기준</b>으로만 계산합니다.</p>
+        <div class="opts two" id="buyPlanOpts"></div>
+      </div>
+
+      <div class="card">
+        <h2><span class="n">2</span>이용 시작일</h2>
+        <p class="hint">시작일과 1/9(토)를 모두 포함해 이용 일수를 셉니다.</p>
+        <div class="field">
+          <input type="date" id="buyStart" max="2027-01-09" aria-label="이용 시작일">
+        </div>
+      </div>
+
+      <div id="buyResult"></div>
     </section>
 
     <!-- ============ 환불 기록 ============ -->
@@ -431,7 +457,19 @@
       </div>
 
       <div class="card">
-        <h2>5. 직원 유의 사항</h2>
+        <h2>5. 일할 구매 (환불과 별개)</h2>
+        <p class="hint">환불이 아니라, 최종 영업일(1/9)까지만 이용할 개월권을 새로 결제하려는 분께 안내하는 금액입니다. "일할 구매" 탭에서 계산합니다.</p>
+        <div class="rule">
+          <p>결제 금액 = 정가 ÷ 30일(1개월권) 또는 90일(3개월권) × 이용 시작일부터 1/9까지의 일수</p>
+          <p class="ex">시작일과 1/9를 모두 포함해 셉니다. 할인가는 적용하지 않고 정가로만 계산합니다.<br>예) 12/20 시작, 1개월권 정가 130,000원 기준 → 130,000 ÷ 30일 × 21일(12/20 ~ 1/9) = 91,000원</p>
+        </div>
+        <ul class="notes">
+          <li>일할 구매는 환불 기록 시트에 남기지 않습니다.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>6. 직원 유의 사항</h2>
         <ul class="plain">
           <li>환불 금액 및 회원권 연장 처리에 대한 임의 판단은 하지 않습니다.</li>
           <li>특이사항은 그때그때 기재하여 보고해 주시고, 바로 결정이 어려운 경우라면 논의 후 안내드리는 쪽으로 말씀드려 주세요.</li>
@@ -484,6 +522,17 @@
     if (paid > p.price) out.warns.push("입력한 결제 금액이 정가(" + p.price.toLocaleString("ko-KR") + "원)보다 큽니다. 결제 내역을 다시 확인하세요.");
     return out;
   }
+
+  // 일할 구매 = 정가 × 이용 일수 ÷ 기준 일수. 할인가는 쓰지 않는다. 시작일과 1/9 를 모두 이용일로 세고, 마지막에 한 번만 반올림한다.
+  function computeBuy(planId, start) {
+    var p = PLANS[planId];
+    if (!p || p.kind !== "period" || start === null || start === undefined) return null;
+    var out = { plan: p, price: p.price, days: Math.round((CLOSE - start) / DAY) + 1, warns: [] };
+    if (out.days <= 0) { out.none = true; out.amount = 0; return out; }
+    out.amount = Math.round(p.price * out.days / p.base);
+    if (out.days > p.base) out.warns.push("이용 일수(" + out.days + "일)가 " + p.name + " 기준 " + p.base + "일보다 길어, 결제 금액이 " + p.name + " 정가보다 큽니다.");
+    return out;
+  }
   /*CALC-END*/
 
   var LS_REC = "damjang_refund_records_v1", LS_BRANCH = "damjang_refund_branch";
@@ -529,6 +578,12 @@
   var savedBranch = lsGet(LS_BRANCH, null);
   // 데스크 기기는 한 지점에 놓여 있으니 마지막으로 고른 지점을 기억해 둔다
   var state = { branch: BRANCHES[savedBranch] ? savedBranch : null, plan: null, payMode: "price", custom: "", expiry: "", count: null };
+  function z2(n) { return (n < 10 ? "0" : "") + n; }
+  // 일할 구매: 오늘부터 이용하는 경우가 가장 많으니 시작일은 오늘로 채워 둔다 (영업 종료 뒤에는 비워 둔다)
+  var buy = (function () {
+    var n = new Date(), today = n.getFullYear() + "-" + z2(n.getMonth() + 1) + "-" + z2(n.getDate());
+    return { plan: "m1", start: Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) <= CLOSE ? today : "" };
+  })();
   var WD = ["일", "월", "화", "수", "목", "금", "토"];
   function won(n) { return Number(n).toLocaleString("ko-KR"); }
   function md(t) { var d = new Date(t); return (d.getUTCMonth() + 1) + "/" + d.getUTCDate() + "(" + WD[d.getUTCDay()] + ")"; }
@@ -659,6 +714,52 @@
       + (r.capped ? " ※기준 일수 초과, 담당자 확인 필요" : "");
   }
 
+  /* ---------- 일할 구매 ---------- */
+  function renderBuyOpts() {
+    document.getElementById("buyPlanOpts").innerHTML = Object.keys(PLANS).filter(function (id) {
+      return PLANS[id].kind === "period";
+    }).map(function (id) {
+      var p = PLANS[id];
+      return '<button type="button" class="opt" data-bplan="' + id + '" aria-pressed="' + (buy.plan === id) + '">'
+        + "<b>" + p.name + "</b><span>정가 " + won(p.price) + "원 · " + p.base + "일 기준</span></button>";
+    }).join("");
+  }
+
+  var lastBuyCopy = "";
+  function renderBuyResult() {
+    var box = document.getElementById("buyResult");
+    var p = PLANS[buy.plan], price = p.price, start = parseDate(buy.start);
+    var r = computeBuy(buy.plan, start);
+    lastBuyCopy = "";
+    if (!r) {
+      box.innerHTML = '<div class="heroes idle">'
+        + '<div class="hero"><div class="k">결제할 금액</div><div class="v">–</div><div class="d">1/9까지 이용하는 금액</div></div>'
+        + '<div class="hero alt"><div class="k">이용 일수</div><div class="v">–</div><div class="d">시작일 ~ 1/9(토)</div></div>'
+        + '</div><p class="hint" style="text-align:center;margin-top:10px">남은 입력: 이용 시작일</p>';
+      return;
+    }
+    if (r.none) {
+      box.innerHTML = '<div class="notice">이용 시작일이 최종 영업일(1/9) 뒤입니다. <b>1/9 이전 날짜</b>로 다시 골라 주세요.</div>';
+      return;
+    }
+    var range = md(start) + " ~ " + md(CLOSE);
+    box.innerHTML =
+      (r.warns.length ? "<div>" + r.warns.map(function (w) { return '<div class="notice">' + esc(w) + "</div>"; }).join("") + "</div>" : "")
+      + '<div class="heroes" style="margin-top:' + (r.warns.length ? 14 : 0) + 'px">'
+      +   '<div class="hero"><div class="k">결제할 금액</div><div class="v">' + won(r.amount) + "<small>원</small></div>"
+      +     '<div class="d">1/9까지 이용하는 금액</div></div>'
+      +   '<div class="hero alt"><div class="k">이용 일수</div><div class="v">' + r.days + "<small>일</small></div>"
+      +     '<div class="d">' + esc(range) + "</div></div>"
+      + "</div>"
+      + '<div class="card" style="margin-top:14px"><h2>계산 내용</h2>'
+      +   '<p class="hint">' + esc(p.name) + " 기준 · " + "정가 " + won(price) + "원 · 이용 " + r.days + "일 (" + esc(range) + ")</p>"
+      +   '<div class="formula">' + won(price) + "원 ÷ " + p.base + "일 × " + r.days + "일 = <b>" + won(r.amount) + "원</b></div></div>"
+      + '<div class="row" style="margin-top:14px"><button class="btn" id="buyCopyBtn">계산 내용 복사</button></div>';
+    lastBuyCopy = "[담장 일할 구매] " + p.name + " 기준 / " + "정가 " + won(price) + "원 / 이용 " + buy.start + " ~ 2027-01-09 (" + r.days + "일)"
+      + " → 결제 " + won(r.amount) + "원 (" + won(price) + " ÷ " + p.base + " × " + r.days + ")";
+  }
+  function renderBuy() { renderBuyOpts(); renderBuyResult(); }
+
   function fmtPhone(d) {
     d = String(d).replace(/[^0-9]/g, "").slice(0, 11);
     if (d.slice(0, 2) === "02") {          // 서울 지역번호는 두 자리
@@ -672,7 +773,6 @@
     if (d.length > 3) return d.slice(0, 3) + "-" + d.slice(3);
     return d;
   }
-  function z2(n) { return (n < 10 ? "0" : "") + n; }
   function fmtAt(iso) {
     var d = new Date(iso);
     return (d.getMonth() + 1) + "/" + d.getDate() + " " + z2(d.getHours()) + ":" + z2(d.getMinutes());
@@ -762,7 +862,7 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
 
-  function render() { renderBranch(); renderPlans(); renderPay(); renderRemain(); renderResult(); renderLog(); renderRemote(); }
+  function render() { renderBranch(); renderPlans(); renderPay(); renderRemain(); renderResult(); renderBuy(); renderLog(); renderRemote(); }
 
   /* ---------- 상호작용 ---------- */
   function toast(msg) {
@@ -858,6 +958,14 @@
       if (state.payMode === "custom") document.getElementById("customAmount").focus();
       return;
     }
+    if ((b = e.target.closest("[data-bplan]"))) {
+      buy.plan = b.dataset.bplan; renderBuy(); return;
+    }
+    if (e.target.closest("#buyCopyBtn")) {
+      if (!lastBuyCopy) return;
+      copyText(lastBuyCopy).then(function () { toast("계산 내용을 복사했습니다."); }, function () { toast("복사하지 못했습니다. 화면 내용을 직접 적어 주세요."); });
+      return;
+    }
     if ((b = e.target.closest("[data-count]"))) { state.count = Number(b.dataset.count); render(); return; }
     if (e.target.closest("#copyBtn")) {
       if (!lastCopy) return;
@@ -873,7 +981,7 @@
     if ((b = e.target.closest(".tabs button[data-tab]"))) {
       var tab = b.dataset.tab;
       document.querySelectorAll(".tabs button").forEach(function (x) { x.setAttribute("aria-selected", x.dataset.tab === tab ? "true" : "false"); });
-      ["calc", "log", "manual"].forEach(function (t) { document.getElementById("pane-" + t).hidden = t !== tab; });
+      ["calc", "buy", "log", "manual"].forEach(function (t) { document.getElementById("pane-" + t).hidden = t !== tab; });
       window.scrollTo({ top: 0, behavior: "auto" });
     }
   });
@@ -885,6 +993,10 @@
     // 금액을 치기 시작하면 직접 입력을 고른 것으로 본다
     if (digits && state.payMode !== "custom") { state.payMode = "custom"; renderPay(); }
     renderResult();
+  });
+  document.getElementById("buyStart").value = buy.start;
+  ["input", "change"].forEach(function (ev) {
+    document.getElementById("buyStart").addEventListener(ev, function () { buy.start = this.value; renderBuyResult(); });
   });
   document.getElementById("recPhone").addEventListener("input", function () { this.value = fmtPhone(this.value); });
   document.getElementById("expiry").addEventListener("input", function () { state.expiry = this.value; renderResult(); });
